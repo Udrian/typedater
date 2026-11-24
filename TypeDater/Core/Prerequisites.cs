@@ -26,13 +26,13 @@ namespace TypeDater.Core
 
         public async Task EnsureGit(Action<string> report)
         {
-            if (await TryResolve(c => GitCommand = c, "--version", "git", @"C:\Program Files\Git\cmd\git.exe")) return;
+            if (await TryResolve(c => GitCommand = c, "--version", GetGitCandidates())) return;
 
             if (OperatingSystem.IsWindows())
             {
                 report("Git not found, installing with winget...");
                 await Winget("Git.Git");
-                if (await TryResolve(c => GitCommand = c, "--version", "git", @"C:\Program Files\Git\cmd\git.exe")) return;
+                if (await TryResolve(c => GitCommand = c, "--version", GetGitCandidates())) return;
             }
             throw new StepFailedException("Git is required but could not be found or installed. Please install git and run TypeDater again.");
         }
@@ -107,6 +107,41 @@ namespace TypeDater.Core
                 return true;
             }
             return false;
+        }
+
+        private static string[] GetGitCandidates()
+        {
+            var candidates = new List<string> { "git" };
+            if (!OperatingSystem.IsWindows()) return candidates.ToArray();
+
+            var paths = new[]
+            {
+                Environment.GetEnvironmentVariable("PATH"),
+                Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User),
+                Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine)
+            };
+            foreach (var directory in paths
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .SelectMany(path => path!.Split(Path.PathSeparator)))
+            {
+                var trimmedDirectory = directory.Trim().Trim('"');
+                if (trimmedDirectory.Length > 0)
+                {
+                    candidates.Add(Path.Combine(trimmedDirectory, "git.exe"));
+                }
+            }
+
+            candidates.AddRange(new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "cmd", "git.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Git", "cmd", "git.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git", "cmd", "git.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "apps", "git", "current", "cmd", "git.exe")
+            }.Where(Path.IsPathRooted));
+
+            return candidates
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
         }
 
         private static void PrependToPath(string directory)
