@@ -7,10 +7,13 @@ namespace TypeDater.View
 {
     public partial class MainWindow : Window
     {
+        private bool _uninstalling;
+
         public MainWindow()
         {
             InitializeComponent();
 
+            Closing += (_, e) => { if (_uninstalling) e.Cancel = true; };
             BrowseButton.Click += async (_, _) => await Browse();
             InstallButton.Click += (_, _) => StartInstall();
             CancelButton.Click += (_, _) => Close();
@@ -18,8 +21,15 @@ namespace TypeDater.View
             UpdateSkipButton.Click += (_, _) => SkipUpdate();
             UpdateNoButton.Click += (_, _) => Close();
             CloseButton.Click += (_, _) => Close();
+            UninstallCancelButton.Click += (_, _) => Close();
+            UninstallButton.Click += async (_, _) => await StartUninstall();
 
-            if (AppState.Mode == DaterMode.Install)
+            if (AppState.Mode == DaterMode.Uninstall)
+            {
+                UninstallText.Text = $"This will permanently delete the entire folder below, including any files you added to it:\n\n{AppState.UninstallDirectory}\n\nClose TypeDitor before continuing.";
+                ShowPanel(UninstallPanel);
+            }
+            else if (AppState.Mode == DaterMode.Install)
             {
                 InstallPathBox.Text = AppState.DefaultInstallDirectory;
                 ShowPanel(ConfigPanel);
@@ -43,7 +53,30 @@ namespace TypeDater.View
         {
             ConfigPanel.IsVisible = panel == ConfigPanel;
             PromptPanel.IsVisible = panel == PromptPanel;
+            UninstallPanel.IsVisible = panel == UninstallPanel;
             ProgressPanel.IsVisible = panel == ProgressPanel;
+        }
+
+        private async Task StartUninstall()
+        {
+            ShowPanel(ProgressPanel);
+            StepTitle.Text = "Uninstalling TypeDitor";
+            _uninstalling = true;
+            try
+            {
+                await Task.Run(() => Uninstaller.Uninstall(AppState.UninstallDirectory!, AppState.Logger));
+                StepTitle.Text = "TypeDitor has been uninstalled";
+                StepProgress.Value = StepProgress.Maximum;
+            }
+            catch (Exception e)
+            {
+                AppState.Logger.Log(e, "uninstalling TypeDitor");
+                StepTitle.Text = "Uninstall failed";
+                AppendLog(e.Message);
+                if (AppState.Logger.LogPath != null) AppendLog($"Log file: {AppState.Logger.LogPath}");
+            }
+            _uninstalling = false;
+            CloseButton.IsVisible = true;
         }
 
         private async Task Browse()

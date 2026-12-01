@@ -21,6 +21,37 @@ namespace TypeDater
                 ParseArguments(args, out var pid, out var acceptedVersion, out var elevated, out var forcedVersion);
                 AppState.TypeDitorPid = pid;
 
+                if (args.Contains("--uninstall"))
+                {
+                    if (OperatingSystem.IsWindows() && !IsAdministrator())
+                        return RelaunchElevated(logger, args) ? 0 : 1;
+
+                    var helperIndex = Array.IndexOf(args, "--uninstall-directory");
+                    if (helperIndex >= 0)
+                    {
+                        if (!OperatingSystem.IsWindows() || helperIndex + 1 >= args.Length)
+                            throw new ArgumentException("Invalid uninstall helper arguments.");
+                        AppState.UninstallDirectory = Path.GetFullPath(args[helperIndex + 1]);
+                        Uninstaller.WaitForParent(args);
+                    }
+                    else
+                    {
+                        AppState.UninstallDirectory = exeDirectory;
+                        if (OperatingSystem.IsWindows())
+                            return Uninstaller.StartHelper(exeDirectory, logger) ? 0 : 1;
+                    }
+
+                    AppState.Mode = DaterMode.Uninstall;
+                    try
+                    {
+                        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+                    }
+                    finally
+                    {
+                        if (helperIndex >= 0) Uninstaller.CleanupHelper(exeDirectory, logger);
+                    }
+                }
+
                 Version? forced = null;
                 if (forcedVersion != null && !Version.TryParse(forcedVersion, out forced))
                 {

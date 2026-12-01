@@ -127,6 +127,8 @@ namespace TypeDater.Core
                 manifest.InstalledVersion = version!.ToString();
                 manifest.SkippedVersion = null;
                 manifest.Save(options.InstallDirectory);
+                if (cleanInstall || (OperatingSystem.IsWindows() && Program.IsAdministrator()))
+                    Uninstaller.Register(options.InstallDirectory, manifest.InstalledVersion);
                 Cleanup();
             })));
 

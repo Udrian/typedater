@@ -3,7 +3,8 @@ namespace TypeDater.Core
     public enum DaterMode
     {
         Install,
-        Update
+        Update,
+        Uninstall
     }
 
     // State resolved in Program.Main before the UI starts.
@@ -20,6 +21,7 @@ namespace TypeDater.Core
         public static bool UpdateAccepted { get; set; }
         // Process id of the running TypeDitor that launched us.
         public static int? TypeDitorPid { get; set; }
+        public static string? UninstallDirectory { get; set; }
 
         public static string TypeDitorExeName { get { return OperatingSystem.IsWindows() ? "TypeDitor.exe" : "TypeDitor"; } }
         public static string TypeDaterExeName { get { return OperatingSystem.IsWindows() ? "TypeDater.exe" : "TypeDater"; } }
