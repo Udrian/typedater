@@ -78,15 +78,17 @@ namespace TypeDater.Core
                 // Tags don't contain csproj/sln files; TypeR generates them (create_project_files).
                 var typerDirectory = Path.Combine(RepoDirectory, "typer");
                 var projectPath = RepoDirectory + Path.DirectorySeparatorChar;
+                var installedTyper = Path.GetFullPath(Path.Combine(options.InstallDirectory, "typer", "typer.py"));
+                ProcessResult result;
                 if (OperatingSystem.IsWindows())
                 {
-                    await _runner.Run("cmd", new[] { "/c", Path.Combine(typerDirectory, "typer.bat"), "generate", "-p", projectPath }, workingDirectory: RepoDirectory, onOutput: Detail);
+                    result = await _runner.Run("cmd", new[] { "/c", Path.Combine(typerDirectory, "typer.bat"), "generate", "-p", projectPath, "--prepareGraph", "--resolutionTyperPath", installedTyper }, workingDirectory: RepoDirectory, onOutput: Detail);
                 }
                 else
                 {
-                    await _runner.Run("bash", new[] { Path.Combine(typerDirectory, "typer.sh"), "generate", "-p", projectPath }, workingDirectory: RepoDirectory, onOutput: Detail);
+                    result = await _runner.Run("bash", new[] { Path.Combine(typerDirectory, "typer.sh"), "generate", "-p", projectPath, "--prepareGraph", "--resolutionTyperPath", installedTyper }, workingDirectory: RepoDirectory, onOutput: Detail);
                 }
-                if (!File.Exists(Path.Combine(RepoDirectory, "TypeDitor", "TypeDitor.csproj")))
+                if (!result.Success || !File.Exists(Path.Combine(RepoDirectory, "TypeDitor", "TypeDitor.csproj")))
                 {
                     throw new StepFailedException("The TypeDitor project files could not be generated. See the log for details.");
                 }
@@ -94,7 +96,7 @@ namespace TypeDater.Core
             steps.Add(("Building TypeDitor", async () =>
             {
                 var result = await _runner.Run(_prerequisites.DotnetCommand,
-                    new[] { "build", Path.Combine("TypeDitor", "TypeDitor.csproj"), "-c", "Release" },
+                    new[] { "build", Path.Combine("TypeDitor", "TypeDitor.csproj"), "-c", "Release", "-p:TypeODependenciesResolved=true" },
                     workingDirectory: RepoDirectory, onOutput: Detail);
                 if (!result.Success) throw new StepFailedException("TypeDitor could not be built. See the log for details.");
             }));
@@ -235,15 +237,19 @@ namespace TypeDater.Core
         private void CopySelf(string installDirectory)
         {
             var self = Environment.ProcessPath;
-            if (self == null || Path.GetDirectoryName(Path.GetFullPath(self))!.Equals(Path.GetFullPath(installDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            if (self == null) throw new InvalidOperationException("Could not locate TypeDater.");
+            var destination = Path.Combine(installDirectory, AppState.TypeDaterExeName);
+            if (!Path.GetFullPath(self).Equals(Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
             {
-                return;
+                if (File.Exists(Path.Combine(Path.GetDirectoryName(self)!, "TypeDater.deps.json")))
+                {
+                    _logger.Log("Warning: TypeDater is not a single-file build; only the executable is copied to the install folder.");
+                }
+                File.Copy(self, destination, overwrite: true);
             }
-            if (File.Exists(Path.Combine(Path.GetDirectoryName(self)!, "TypeDater.deps.json")))
-            {
-                _logger.Log("Warning: TypeDater is not a single-file build; only the executable is copied to the install folder.");
-            }
-            File.Copy(self, Path.Combine(installDirectory, AppState.TypeDaterExeName), overwrite: true);
+            var version = typeof(InstallPipeline).Assembly.GetName().Version
+                ?? throw new InvalidOperationException("TypeDater has no version.");
+            File.WriteAllText(destination + ".version", version.ToString());
         }
 
         private void Cleanup()

@@ -1,0 +1,15 @@
+{
+  "releases": [
+    {
+      "version": "1.2.0",
+      "features": [
+        "Prepare module dependencies together before building TypeDitor.",
+        "Record the installed TypeDater version for updater checks."
+      ],
+      "fixes": [
+        "Keep generated dependency hooks pointing to the installed TypeR and stop installation when project generation fails."
+      ],
+      "breakingChanges": []
+    }
+  ]
+}
